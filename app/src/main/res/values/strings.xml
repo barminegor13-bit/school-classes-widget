@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Уроки и Звонки</string>
+    <string name="widget_small_label">Уроки: Компактный (2×1)</string>
+    <string name="widget_small_desc">Компактный виджет: текущий урок, таймер до звонка и следующий урок</string>
+    <string name="widget_medium_label">Уроки: Текущий и следующий (4×2)</string>
+    <string name="widget_medium_desc">Выделенный текущий урок с временем, таймер и следующий урок снизу</string>
+    <string name="widget_large_label">Уроки: Полное расписание (4×3)</string>
+    <string name="widget_large_desc">Текущий урок, таймер, следующий урок и список всех уроков на день</string>
+</resources>
