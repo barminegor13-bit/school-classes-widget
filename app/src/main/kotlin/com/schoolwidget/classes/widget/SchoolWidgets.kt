@@ -24,6 +24,7 @@ import com.schoolwidget.classes.data.RichTextFormatter
 import com.schoolwidget.classes.data.SchoolData
 import com.schoolwidget.classes.data.ScheduleEngine
 import com.schoolwidget.classes.data.ScheduleRepository
+import com.schoolwidget.classes.data.SnowDensity
 import com.schoolwidget.classes.data.TextHorizontalAlign
 import com.schoolwidget.classes.data.TimeUtils
 import com.schoolwidget.classes.data.WidgetSnapshot
@@ -92,15 +93,6 @@ class WidgetSystemReceiver : BroadcastReceiver() {
 object SchoolWidgetManager {
   const val ACTION_WIDGET_ALARM_TICK = "com.schoolwidget.classes.ACTION_WIDGET_ALARM_TICK"
   private const val ALARM_REQUEST_CODE = 4201
-
-  private val SNOW_FRAME_IDS = intArrayOf(
-    R.id.snow_frame_0,
-    R.id.snow_frame_1,
-    R.id.snow_frame_2,
-    R.id.snow_frame_3,
-    R.id.snow_frame_4,
-    R.id.snow_frame_5,
-  )
 
   @Volatile
   private var initialized = false
@@ -202,27 +194,32 @@ object SchoolWidgetManager {
     if (options == null) return defaultPreset
     val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
     val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-    if (minW <= 0 || minH <= 0) return defaultPreset
+    val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+    val portraitH = maxOf(minH, maxH)
+    if (minW <= 0 || portraitH <= 0) return defaultPreset
 
+    // Keep Large preset large unless user explicitly resized it very short
+    if (defaultPreset == WidgetSizePreset.LARGE && portraitH >= 140 && minW >= 180) {
+      return WidgetSizePreset.LARGE
+    }
     return when {
-      minH >= 175 && minW >= 200 -> WidgetSizePreset.LARGE
-      minW < 190 || minH < 75 -> WidgetSizePreset.SMALL
+      portraitH >= 175 && minW >= 195 -> WidgetSizePreset.LARGE
+      minW < 185 || portraitH < 85 -> WidgetSizePreset.SMALL
       else -> WidgetSizePreset.MEDIUM
     }
   }
 
   private fun resolvePortraitDimensionsDp(options: Bundle?, preset: WidgetSizePreset): Pair<Int, Int> {
     val defaultDims = when (preset) {
-      WidgetSizePreset.SMALL -> 165 to 84
-      WidgetSizePreset.MEDIUM -> 320 to 124
+      WidgetSizePreset.SMALL -> 165 to 88
+      WidgetSizePreset.MEDIUM -> 320 to 135
       WidgetSizePreset.LARGE -> 320 to 235
     }
     if (options == null) return defaultDims
-    // In Android AppWidgetManager, Portrait size is MIN_WIDTH x MAX_HEIGHT
     val w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
     val hMax = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
     val hMin = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-    val h = if (hMax > 0) hMax else hMin
+    val h = maxOf(hMax, hMin)
     return if (w > 0 && h > 0) (w to h) else defaultDims
   }
 
@@ -234,13 +231,13 @@ object SchoolWidgetManager {
     accentColor: Int,
   ) {
     val style = data.style
+    // High-DPI background bitmaps for razor-sharp borders, rounded corners, and gradients
     val (bgW, bgH) = when (preset) {
-      WidgetSizePreset.SMALL -> 220 to 110
-      WidgetSizePreset.MEDIUM -> 340 to 145
-      WidgetSizePreset.LARGE -> 340 to 250
+      WidgetSizePreset.SMALL -> 440 to 220
+      WidgetSizePreset.MEDIUM -> 680 to 300
+      WidgetSizePreset.LARGE -> 680 to 490
     }
     val density = context.resources.displayMetrics.density.coerceIn(1f, 3.5f)
-    // Scale corner radius proportionally to our bitmap render resolution
     val approxWidgetWidthPx = (when (preset) {
       WidgetSizePreset.SMALL -> 165f
       else -> 320f
@@ -248,7 +245,6 @@ object SchoolWidgetManager {
     val bitmapScale = bgW.toFloat() / approxWidgetWidthPx.coerceAtLeast(1f)
     val radiusInBgPx = style.cornerRadiusDp * density * bitmapScale
 
-    // Clear legacy color filter / alpha so crisp rendered bitmap displays true colors & gradients
     views.setInt(R.id.widget_bg_image, "setColorFilter", 0)
     views.setInt(R.id.widget_bg_image, "setImageAlpha", 255)
 
@@ -261,27 +257,31 @@ object SchoolWidgetManager {
     )
     views.setImageViewBitmap(R.id.widget_bg_image, bgBitmap)
 
+    // Hardware-accelerated 60 FPS vector snowfall via AnimatedVectorDrawable layers
     if (style.snowflakesEnabled) {
-      val (snowW, snowH) = when (preset) {
-        WidgetSizePreset.SMALL -> 170 to 85
-        WidgetSizePreset.MEDIUM -> 230 to 105
-        WidgetSizePreset.LARGE -> 210 to 155
+      val clipDrawableRes = when {
+        style.cornerRadiusDp <= 4 -> R.drawable.widget_snow_clip_sharp
+        style.cornerRadiusDp <= 16 -> R.drawable.widget_snow_clip_medium
+        style.cornerRadiusDp <= 24 -> R.drawable.widget_snow_clip_round
+        else -> R.drawable.widget_snow_clip_pill
       }
-      val snowScale = snowW.toFloat() / approxWidgetWidthPx.coerceAtLeast(1f)
-      val snowRadiusPx = style.cornerRadiusDp * density * snowScale
-      val frames = WidgetGraphicsRenderer.renderSnowfallFrames(
-        widthPx = snowW,
-        heightPx = snowH,
-        cornerRadiusPx = snowRadiusPx,
-        density = style.snowDensity,
-        frameCount = SNOW_FRAME_IDS.size,
+      views.setInt(R.id.widget_snow_container, "setBackgroundResource", clipDrawableRes)
+      views.setViewVisibility(R.id.widget_snow_container, View.VISIBLE)
+      views.setViewVisibility(R.id.snow_layer_slow, View.VISIBLE)
+      views.setViewVisibility(
+        R.id.snow_layer_medium,
+        if (style.snowDensity == SnowDensity.MEDIUM || style.snowDensity == SnowDensity.BLIZZARD) {
+          View.VISIBLE
+        } else {
+          View.GONE
+        },
       )
-      for (i in SNOW_FRAME_IDS.indices) {
-        views.setImageViewBitmap(SNOW_FRAME_IDS[i], frames[i])
-      }
-      views.setViewVisibility(R.id.widget_snow_flipper, View.VISIBLE)
+      views.setViewVisibility(
+        R.id.snow_layer_fast,
+        if (style.snowDensity == SnowDensity.BLIZZARD) View.VISIBLE else View.GONE,
+      )
     } else {
-      views.setViewVisibility(R.id.widget_snow_flipper, View.GONE)
+      views.setViewVisibility(R.id.widget_snow_container, View.GONE)
     }
   }
 
@@ -323,7 +323,7 @@ object SchoolWidgetManager {
 
     val views = RemoteViews(context.packageName, layoutId)
     val scale = style.fontScaleMode.scale
-    val dimmedNextColor = applyAlpha(secondaryColor, 0.88f)
+    val dimmedNextColor = applyAlpha(secondaryColor, 0.90f)
 
     applyBackgroundAndSnow(context, views, data, preset, accentColor)
     attachOpenAppClick(context, views)
@@ -401,66 +401,76 @@ object SchoolWidgetManager {
       views.setViewVisibility(R.id.widget_current_time, View.GONE)
     }
 
-    // Smaller & dimmer next lesson
-    views.setTextViewText(
-      R.id.widget_next_line,
-      RichTextFormatter.toRemoteViewsSpanned(snapshot.nextLineText, style, forceBaseBold = false),
-    )
-    views.setTextColor(R.id.widget_next_line, dimmedNextColor)
-    views.setTextViewTextSize(
-      R.id.widget_next_line,
-      TypedValue.COMPLEX_UNIT_SP,
-      (if (preset == WidgetSizePreset.SMALL) 10.5f else 12.2f) * scale,
-    )
-
-    // Large layout: full day schedule rows
-    if (preset == WidgetSizePreset.LARGE) {
-      views.setInt(R.id.widget_divider, "setColorFilter", secondaryColor or 0xFF000000.toInt())
-      views.setInt(R.id.widget_divider, "setImageAlpha", 70)
-
+    // Upcoming lessons list!
+    if (preset == WidgetSizePreset.SMALL) {
+      val compactUpcoming = snapshot.formatUpcomingLines(style.showBreakInNextLine).take(2).joinToString("\n")
       views.setTextViewText(
-        R.id.widget_schedule_header,
-        RichTextFormatter.toRemoteViewsSpanned(snapshot.scheduleListTitle, style, forceBaseBold = true),
+        R.id.widget_next_line,
+        RichTextFormatter.toRemoteViewsSpanned(compactUpcoming, style, forceBaseBold = false),
       )
-      views.setTextColor(R.id.widget_schedule_header, secondaryColor)
-      views.setTextViewTextSize(R.id.widget_schedule_header, TypedValue.COMPLEX_UNIT_SP, 11f * scale)
+      views.setTextColor(R.id.widget_next_line, dimmedNextColor)
+      views.setTextViewTextSize(R.id.widget_next_line, TypedValue.COMPLEX_UNIT_SP, 10.5f * scale)
+    } else {
+      views.setInt(R.id.widget_divider, "setColorFilter", secondaryColor or 0xFF000000.toInt())
+      views.setInt(R.id.widget_divider, "setImageAlpha", 65)
 
-      views.removeAllViews(R.id.widget_schedule_container)
-      val maxRows = resolveMaxRowsForHeight(options)
-      for (row in snapshot.scheduleRows.take(maxRows)) {
-        val rowViews = RemoteViews(context.packageName, R.layout.widget_schedule_row)
-        val subjectPrefix = if (row.isCurrent) "▶ " else ""
-        val rowSubjectColor = when {
-          row.isCurrent -> accentColor
-          row.isPast -> applyAlpha(secondaryColor, 0.58f)
-          else -> primaryColor
+      if (preset == WidgetSizePreset.LARGE) {
+        val headerText = if (snapshot.upcomingLessons.isNotEmpty()) {
+          "Следующие уроки (${snapshot.upcomingLessons.size}):"
+        } else {
+          snapshot.scheduleListTitle
         }
-        val rowTimeColor = when {
-          row.isCurrent -> accentColor
-          row.isPast -> applyAlpha(secondaryColor, 0.52f)
-          else -> secondaryColor
+        views.setTextViewText(
+          R.id.widget_schedule_header,
+          RichTextFormatter.toRemoteViewsSpanned(headerText, style, forceBaseBold = true),
+        )
+        views.setTextColor(R.id.widget_schedule_header, secondaryColor)
+        views.setTextViewTextSize(R.id.widget_schedule_header, TypedValue.COMPLEX_UNIT_SP, 10.5f * scale)
+      }
+
+      views.removeAllViews(R.id.widget_upcoming_container)
+      val maxUpcoming = resolveMaxUpcomingRows(options, preset)
+
+      if (snapshot.upcomingLessons.isNotEmpty()) {
+        snapshot.upcomingLessons.take(maxUpcoming).forEachIndexed { idx, item ->
+          val rowViews = RemoteViews(context.packageName, R.layout.widget_schedule_row)
+          val prefix = if (idx == 0 && preset == WidgetSizePreset.MEDIUM && snapshot.upcomingHeader.isNotBlank()) {
+            "${snapshot.upcomingHeader} "
+          } else {
+            ""
+          }
+          val breakTag = if (idx == 0 && style.showBreakInNextLine && (item.breakBeforeMinutes ?: 0) > 0) {
+            " • пер.${item.breakBeforeMinutes}м"
+          } else {
+            ""
+          }
+
+          rowViews.setTextViewText(
+            R.id.row_subject,
+            RichTextFormatter.toRemoteViewsSpanned(prefix + item.title, style, forceBaseBold = false),
+          )
+          rowViews.setTextColor(R.id.row_subject, dimmedNextColor)
+          rowViews.setTextViewTextSize(R.id.row_subject, TypedValue.COMPLEX_UNIT_SP, 12.2f * scale)
+
+          rowViews.setTextViewText(
+            R.id.row_time,
+            RichTextFormatter.toRemoteViewsSpanned(item.timeRange + breakTag, style, forceBaseBold = false),
+          )
+          rowViews.setTextColor(R.id.row_time, applyAlpha(secondaryColor, 0.80f))
+          rowViews.setTextViewTextSize(R.id.row_time, TypedValue.COMPLEX_UNIT_SP, 11.2f * scale)
+
+          views.addView(R.id.widget_upcoming_container, rowViews)
         }
-        val breakSuffix = row.breakAfterMinutes?.let { " • пер.${it}м" }.orEmpty()
-
-        rowViews.setTextViewText(
+      } else {
+        val emptyRow = RemoteViews(context.packageName, R.layout.widget_schedule_row)
+        emptyRow.setTextViewText(
           R.id.row_subject,
-          RichTextFormatter.toRemoteViewsSpanned(subjectPrefix + row.title, style, forceBaseBold = row.isCurrent),
+          RichTextFormatter.toRemoteViewsSpanned(snapshot.nextLineText, style, forceBaseBold = false),
         )
-        rowViews.setTextColor(R.id.row_subject, rowSubjectColor)
-        rowViews.setTextViewTextSize(
-          R.id.row_subject,
-          TypedValue.COMPLEX_UNIT_SP,
-          (if (row.isCurrent) 12.5f else 12f) * scale,
-        )
-
-        rowViews.setTextViewText(
-          R.id.row_time,
-          RichTextFormatter.toRemoteViewsSpanned(row.timeRange + breakSuffix, style, forceBaseBold = row.isCurrent),
-        )
-        rowViews.setTextColor(R.id.row_time, rowTimeColor)
-        rowViews.setTextViewTextSize(R.id.row_time, TypedValue.COMPLEX_UNIT_SP, 11f * scale)
-
-        views.addView(R.id.widget_schedule_container, rowViews)
+        emptyRow.setTextColor(R.id.row_subject, dimmedNextColor)
+        emptyRow.setTextViewTextSize(R.id.row_subject, TypedValue.COMPLEX_UNIT_SP, 12f * scale)
+        emptyRow.setTextViewText(R.id.row_time, "")
+        views.addView(R.id.widget_upcoming_container, emptyRow)
       }
     }
 
@@ -490,20 +500,22 @@ object SchoolWidgetManager {
     val scale = data.style.fontScaleMode.scale
     val todayName = TimeUtils.dayFullName(LocalDate.now().dayOfWeek.value)
     val lessonsCount = snapshot.scheduleRows.size
+    val maxUpcoming = resolveMaxUpcomingRows(options, preset)
 
     for (element in data.customLayout.elements) {
       if (!element.visible) continue
 
-      val itemLayoutId = resolveNineZoneLayoutId(element.align, element.yPercent)
+      val forceTopAnchor = element.kind == CanvasElementKind.NEXT_LESSON && element.yPercent < 80f
+      val itemLayoutId = resolveNineZoneLayoutId(element.align, element.yPercent, forceTopAnchor)
       val itemRv = RemoteViews(context.packageName, itemLayoutId)
-      val (padL, padT, padR, padB) = computeNineZonePaddingPx(element, wPx, hPx)
+      val (padL, padT, padR, padB) = computeNineZonePaddingPx(element, wPx, hPx, forceTopAnchor)
       itemRv.setViewPadding(R.id.canvas_item_box, padL, padT, padR, padB)
 
       val elementColor = if (element.customColorHex.isNotBlank() && ColorUtils.isValidHex(element.customColorHex)) {
         ColorUtils.parseHexOrDefault(element.customColorHex, accentColor)
       } else {
         when (element.kind) {
-          CanvasElementKind.NEXT_LESSON -> applyAlpha(secondaryColor, 0.88f)
+          CanvasElementKind.NEXT_LESSON -> applyAlpha(secondaryColor, 0.90f)
           CanvasElementKind.CUSTOM_TEXT -> primaryColor
           else -> accentColor
         }
@@ -542,7 +554,14 @@ object SchoolWidgetManager {
         itemRv.setTextColor(R.id.canvas_item_chrono, elementColor)
         itemRv.setTextViewTextSize(R.id.canvas_item_chrono, TypedValue.COMPLEX_UNIT_SP, sizeSp)
       } else {
-        val rawContent = resolveElementRawText(element, snapshot, todayName, lessonsCount)
+        val rawContent = resolveElementRawText(
+          element = element,
+          snapshot = snapshot,
+          todayName = todayName,
+          lessonsCount = lessonsCount,
+          showBreakInfo = data.style.showBreakInNextLine,
+          maxUpcoming = maxUpcoming,
+        )
         if (rawContent.isBlank()) continue
 
         val defaultBold = element.kind == CanvasElementKind.BADGE ||
@@ -574,6 +593,8 @@ object SchoolWidgetManager {
     snapshot: WidgetSnapshot,
     todayName: String,
     lessonsCount: Int,
+    showBreakInfo: Boolean = true,
+    maxUpcoming: Int = 6,
   ): String {
     return when (element.kind) {
       CanvasElementKind.BADGE ->
@@ -589,24 +610,26 @@ object SchoolWidgetManager {
           snapshot.currentTitle
         }
       CanvasElementKind.CURRENT_TIME -> snapshot.currentTimeRange
-      CanvasElementKind.NEXT_LESSON ->
-        if (element.customText.isNotBlank()) {
-          val strippedNext = snapshot.nextLineText
-            .removePrefix("Далее: ")
-            .removePrefix("Следующий: ")
-          "${element.customText.trim()} $strippedNext"
-        } else {
-          snapshot.nextLineText
-        }
+      CanvasElementKind.NEXT_LESSON -> {
+        val lines = snapshot.formatUpcomingLines(
+          showBreakInfo = showBreakInfo,
+          customFirstPrefix = element.customText.takeIf { it.isNotBlank() },
+        )
+        lines.take(maxUpcoming).joinToString("\n")
+      }
       CanvasElementKind.CUSTOM_TEXT ->
         RichTextFormatter.expandVariables(element.customText, todayName, lessonsCount)
       CanvasElementKind.TIMER -> element.customText
     }
   }
 
-  private fun resolveNineZoneLayoutId(align: TextHorizontalAlign, yPercent: Float): Int {
+  private fun resolveNineZoneLayoutId(
+    align: TextHorizontalAlign,
+    yPercent: Float,
+    forceTopAnchor: Boolean = false,
+  ): Int {
     return when {
-      yPercent <= 35f -> when (align) {
+      forceTopAnchor || yPercent <= 35f -> when (align) {
         TextHorizontalAlign.LEFT -> R.layout.widget_item_tl
         TextHorizontalAlign.CENTER -> R.layout.widget_item_tc
         TextHorizontalAlign.RIGHT -> R.layout.widget_item_tr
@@ -626,7 +649,12 @@ object SchoolWidgetManager {
 
   private data class QuadPx(val l: Int, val t: Int, val r: Int, val b: Int)
 
-  private fun computeNineZonePaddingPx(el: CanvasElement, wPx: Int, hPx: Int): QuadPx {
+  private fun computeNineZonePaddingPx(
+    el: CanvasElement,
+    wPx: Int,
+    hPx: Int,
+    forceTopAnchor: Boolean = false,
+  ): QuadPx {
     val safeEdge = (wPx * 0.03f).toInt()
     val (padL, padR) = when (el.align) {
       TextHorizontalAlign.LEFT -> {
@@ -644,8 +672,8 @@ object SchoolWidgetManager {
     }
 
     val (padT, padB) = when {
-      el.yPercent <= 35f -> {
-        val t = (el.yPercent.coerceAtLeast(0f) / 100f * hPx).toInt()
+      forceTopAnchor || el.yPercent <= 35f -> {
+        val t = (el.yPercent.coerceIn(0f, 92f) / 100f * hPx).toInt()
         t to 0
       }
       el.yPercent >= 65f -> {
@@ -673,13 +701,23 @@ object SchoolWidgetManager {
     views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
   }
 
-  private fun resolveMaxRowsForHeight(options: Bundle?): Int {
+  private fun resolveMaxUpcomingRows(options: Bundle?, preset: WidgetSizePreset): Int {
     val minH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+    val maxH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+    val portraitH = maxOf(minH, maxH)
+    if (portraitH <= 0) {
+      return when (preset) {
+        WidgetSizePreset.SMALL -> 2
+        WidgetSizePreset.MEDIUM -> 3
+        WidgetSizePreset.LARGE -> 7
+      }
+    }
     return when {
-      minH >= 280 -> 9
-      minH >= 225 -> 7
-      minH > 0 -> 6
-      else -> 7
+      portraitH >= 260 -> 8
+      portraitH >= 200 -> 6
+      portraitH >= 165 -> 5
+      portraitH >= 115 -> 3
+      else -> 2
     }
   }
 

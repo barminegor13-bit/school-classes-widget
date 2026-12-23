@@ -77,18 +77,13 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="vertical" />
-
         <TextView
             android:id="@+id/widget_next_line"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
             android:ellipsize="end"
-            android:singleLine="true"
+            android:maxLines="2"
             android:text="Далее: 3. Русский язык • 10:25 – 11:10"
             android:textColor="#94A3B8"
             android:textSize="10.5sp" />

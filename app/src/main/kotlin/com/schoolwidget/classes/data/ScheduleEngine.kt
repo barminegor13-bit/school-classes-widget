@@ -22,6 +22,12 @@ data class ScheduleRowDisplay(
   val isPast: Boolean,
 )
 
+data class UpcomingLessonDisplay(
+  val title: String,
+  val timeRange: String,
+  val breakBeforeMinutes: Int? = null,
+)
+
 data class WidgetSnapshot(
   val kind: StatusKind,
   val badgeText: String,
@@ -29,6 +35,8 @@ data class WidgetSnapshot(
   val currentTitle: String,
   val currentTimeRange: String,
   val nextLineText: String,
+  val upcomingHeader: String,
+  val upcomingLessons: List<UpcomingLessonDisplay>,
   val countdownPrefix: String,
   val countdownTargetEpochMillis: Long?,
   val nextTransitionEpochMillis: Long,
@@ -36,7 +44,31 @@ data class WidgetSnapshot(
   val isBreakAccent: Boolean,
   val scheduleListTitle: String,
   val scheduleRows: List<ScheduleRowDisplay>,
-)
+) {
+  /**
+   * Formats all upcoming lessons as multi-line strings (used in Custom Layout canvas & fallback lines).
+   */
+  fun formatUpcomingLines(showBreakInfo: Boolean, customFirstPrefix: String? = null): List<String> {
+    if (upcomingLessons.isEmpty()) {
+      return if (nextLineText.isNotBlank()) listOf(nextLineText) else emptyList()
+    }
+    return upcomingLessons.mapIndexed { index, item ->
+      val prefix = if (index == 0) {
+        val p = customFirstPrefix?.trim()?.takeIf { it.isNotEmpty() } ?: upcomingHeader
+        if (p.isNotBlank()) "$p " else ""
+      } else {
+        ""
+      }
+      val breakTag = if (index == 0 && showBreakInfo && (item.breakBeforeMinutes ?: 0) > 0) {
+        " (пер. ${item.breakBeforeMinutes} мин)"
+      } else {
+        ""
+      }
+      val timePart = if (item.timeRange.isNotBlank()) " • ${item.timeRange}" else ""
+      "$prefix${item.title}$timePart$breakTag"
+    }
+  }
+}
 
 object ScheduleEngine {
 
@@ -114,6 +146,25 @@ object ScheduleEngine {
     return "$prefix${slot.entry.subject}$roomSuffix"
   }
 
+  private fun buildUpcomingList(
+    slots: List<ScheduledSlot>,
+    fromIndex: Int,
+    style: WidgetStyleConfig,
+    previousEndMinutes: Int? = null,
+  ): List<UpcomingLessonDisplay> {
+    if (fromIndex >= slots.size) return emptyList()
+    return (fromIndex until slots.size).map { idx ->
+      val s = slots[idx]
+      val prevEnd = if (idx == fromIndex) previousEndMinutes else slots[idx - 1].bell.endMinutes
+      val breakBefore = prevEnd?.let { (s.bell.startMinutes - it).coerceAtLeast(0) }?.takeIf { it > 0 }
+      UpcomingLessonDisplay(
+        title = formatLessonTitle(s, style, includeNumber = true),
+        timeRange = s.bell.rangeText(),
+        breakBeforeMinutes = breakBefore,
+      )
+    }
+  }
+
   private fun buildRowsForDay(
     slots: List<ScheduledSlot>,
     style: WidgetStyleConfig,
@@ -187,10 +238,11 @@ object ScheduleEngine {
     val firstStartSec = first.bell.startMinutes * 60
     val todayHeader = "${TimeUtils.dayFullName(todayDow)} • ${todaySlots.size} ${lessonsWord(todaySlots.size)}"
 
-    // 1. Before lessons start today
+    // 1. Before lessons start today (first lesson is highlighted; remaining lessons 2..N are in upcomingLessons)
     if (currentSec < firstStartSec) {
       val targetEvalMillis = epochMillisAt(todayDate, first.bell.startMinutes, zoneId)
       val targetRealMillis = targetEvalMillis + demoClockShift
+      val upcoming = buildUpcomingList(todaySlots, fromIndex = 1, style = style, previousEndMinutes = first.bell.endMinutes)
       val second = todaySlots.getOrNull(1)
       val nextLine = if (second != null) {
         "Далее: ${formatLessonTitle(second, style)} • ${second.bell.rangeText()}"
@@ -204,6 +256,8 @@ object ScheduleEngine {
         currentTitle = formatLessonTitle(first, style),
         currentTimeRange = first.bell.rangeText(),
         nextLineText = nextLine,
+        upcomingHeader = "Далее:",
+        upcomingLessons = upcoming,
         countdownPrefix = "Начало через",
         countdownTargetEpochMillis = targetRealMillis,
         nextTransitionEpochMillis = if (data.demoMode == DemoMode.LIVE) targetRealMillis else realNowMillis + 3600_000L,
@@ -223,6 +277,7 @@ object ScheduleEngine {
       if (currentSec in startSec until endSec) {
         val targetEvalMillis = epochMillisAt(todayDate, slot.bell.endMinutes, zoneId)
         val targetRealMillis = targetEvalMillis + demoClockShift
+        val upcoming = buildUpcomingList(todaySlots, fromIndex = i + 1, style = style, previousEndMinutes = slot.bell.endMinutes)
         val next = todaySlots.getOrNull(i + 1)
         val nextLine = if (next != null) {
           val breakMins = (next.bell.startMinutes - slot.bell.endMinutes).coerceAtLeast(0)
@@ -239,6 +294,8 @@ object ScheduleEngine {
           currentTitle = formatLessonTitle(slot, style),
           currentTimeRange = slot.bell.rangeText(),
           nextLineText = nextLine,
+          upcomingHeader = "Далее:",
+          upcomingLessons = upcoming,
           countdownPrefix = "До звонка",
           countdownTargetEpochMillis = targetRealMillis,
           nextTransitionEpochMillis = if (data.demoMode == DemoMode.LIVE) targetRealMillis else realNowMillis + 3600_000L,
@@ -258,6 +315,7 @@ object ScheduleEngine {
           val breakDuration = (breakEndMin - breakStartMin).coerceAtLeast(0)
           val targetEvalMillis = epochMillisAt(todayDate, breakEndMin, zoneId)
           val targetRealMillis = targetEvalMillis + demoClockShift
+          val upcoming = buildUpcomingList(todaySlots, fromIndex = i + 1, style = style, previousEndMinutes = null)
 
           return WidgetSnapshot(
             kind = StatusKind.IN_BREAK,
@@ -266,6 +324,8 @@ object ScheduleEngine {
             currentTitle = "Перемена ($breakDuration мин)",
             currentTimeRange = "${TimeUtils.formatMinutes(breakStartMin)} – ${TimeUtils.formatMinutes(breakEndMin)}",
             nextLineText = "Следующий: ${formatLessonTitle(next, style)} • ${next.bell.rangeText()}",
+            upcomingHeader = "Следующий:",
+            upcomingLessons = upcoming,
             countdownPrefix = "До урока",
             countdownTargetEpochMillis = targetRealMillis,
             nextTransitionEpochMillis = if (data.demoMode == DemoMode.LIVE) targetRealMillis else realNowMillis + 3600_000L,
@@ -308,6 +368,7 @@ object ScheduleEngine {
           TimeUtils.dayAccusativeName(candidateDow)
         }
         val first = candidateSlots.first()
+        val upcoming = buildUpcomingList(candidateSlots, fromIndex = 1, style = style, previousEndMinutes = first.bell.endMinutes)
         val second = candidateSlots.getOrNull(1)
         val nextLine = if (second != null) {
           "Далее: ${formatLessonTitle(second, style)} • ${second.bell.rangeText()}"
@@ -321,6 +382,8 @@ object ScheduleEngine {
           currentTitle = "$dayPrefix: ${formatLessonTitle(first, style)}",
           currentTimeRange = first.bell.rangeText(),
           nextLineText = nextLine,
+          upcomingHeader = "Далее:",
+          upcomingLessons = upcoming,
           countdownPrefix = "",
           countdownTargetEpochMillis = null,
           nextTransitionEpochMillis = nextMidnightEpochMillis(realNow, zoneId),
@@ -339,6 +402,8 @@ object ScheduleEngine {
       currentTitle = "Расписание пусто",
       currentTimeRange = "",
       nextLineText = "Нажмите на виджет, чтобы заполнить уроки и звонки",
+      upcomingHeader = "",
+      upcomingLessons = emptyList(),
       countdownPrefix = "",
       countdownTargetEpochMillis = null,
       nextTransitionEpochMillis = nextMidnightEpochMillis(realNow, zoneId),

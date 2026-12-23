@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -14,18 +13,16 @@ import com.schoolwidget.classes.data.GradientDirection
 import com.schoolwidget.classes.data.SnowDensity
 import com.schoolwidget.classes.data.WidgetStyleConfig
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.sin
 import kotlin.random.Random
 
 object WidgetGraphicsRenderer {
 
   data class FlakeSpec(
-    val baseX: Float,       // 0..1
-    val baseY: Float,       // 0..1
-    val radiusRatio: Float, // relative to min(w, h)
-    val speedCycles: Int,   // 1 or 2 cycles per loop (seamless!)
+    val baseX: Float,
+    val baseY: Float,
+    val radiusRatio: Float,
+    val speedCycles: Int,
     val swayAmp: Float,
     val swayPhase: Float,
     val alpha: Int,
@@ -41,14 +38,14 @@ object WidgetGraphicsRenderer {
         baseX = rng.nextFloat(),
         baseY = rng.nextFloat(),
         radiusRatio = if (isCrystal) {
-          0.032f + rng.nextFloat() * 0.024f
+          0.032f + rng.nextFloat() * 0.022f
         } else {
-          0.012f + rng.nextFloat() * 0.018f
+          0.013f + rng.nextFloat() * 0.016f
         },
         speedCycles = if (isCrystal || idx % 4 == 1) 2 else 1,
-        swayAmp = 0.012f + rng.nextFloat() * 0.02f,
+        swayAmp = 0.012f + rng.nextFloat() * 0.018f,
         swayPhase = rng.nextFloat() * (2f * PI.toFloat()),
-        alpha = if (isCrystal) (155 + rng.nextInt(80)) else (95 + rng.nextInt(95)),
+        alpha = if (isCrystal) (165 + rng.nextInt(75)) else (105 + rng.nextInt(95)),
         isCrystal = isCrystal,
         initialAngleDeg = rng.nextFloat() * 60f,
       )
@@ -64,6 +61,11 @@ object WidgetGraphicsRenderer {
     )
   }
 
+  /**
+   * Renders a crisp high-DPI rounded background card with gradient & border.
+   * Because snowfall is now 100% GPU vector AnimatedVectorDrawable (0 bytes IPC),
+   * we can render the background card at high resolution (up to 720x520) for razor-sharp edges!
+   */
   fun renderBackgroundBitmap(
     widthPx: Int,
     heightPx: Int,
@@ -71,15 +73,16 @@ object WidgetGraphicsRenderer {
     style: WidgetStyleConfig,
     accentColor: Int,
   ): Bitmap {
-    val w = widthPx.coerceIn(64, 600)
-    val h = heightPx.coerceIn(48, 500)
+    val w = widthPx.coerceIn(120, 760)
+    val h = heightPx.coerceIn(80, 560)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     val alpha = style.backgroundAlpha255()
-    val rect = RectF(1.5f, 1.5f, w - 1.5f, h - 1.5f)
+    val strokeInset = max(2f, minOf(w, h) * 0.008f)
+    val rect = RectF(strokeInset, strokeInset, w - strokeInset, h - strokeInset)
     val r = cornerRadiusPx.coerceIn(0f, minOf(w, h) / 2f)
 
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
       this.style = Paint.Style.FILL
     }
 
@@ -116,23 +119,19 @@ object WidgetGraphicsRenderer {
     canvas.drawRoundRect(rect, r, r, fillPaint)
 
     if (style.borderStyle != BorderStyle.NONE) {
-      val strokeWidth = max(1.5f, minOf(w, h) * 0.014f)
-      val borderRect = RectF(
-        strokeWidth,
-        strokeWidth,
-        w - strokeWidth,
-        h - strokeWidth,
-      )
+      val strokeWidth = max(2.2f, minOf(w, h) * 0.011f)
+      val half = strokeWidth / 2f + 0.5f
+      val borderRect = RectF(half, half, w - half, h - half)
       val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.style = Paint.Style.STROKE
         this.strokeWidth = strokeWidth
       }
       when (style.borderStyle) {
         BorderStyle.SUBTLE_GLASS -> {
-          borderPaint.color = Color.argb(46, 255, 255, 255)
+          borderPaint.color = Color.argb(52, 255, 255, 255)
         }
         BorderStyle.ACCENT_GLOW -> {
-          borderPaint.color = applyAlphaToColor(accentColor, 175)
+          borderPaint.color = applyAlphaToColor(accentColor, 185)
         }
         BorderStyle.GOLD_FESTIVE -> {
           borderPaint.shader = LinearGradient(
@@ -155,123 +154,5 @@ object WidgetGraphicsRenderer {
     }
 
     return bmp
-  }
-
-  /**
-   * Renders [frameCount] seamless looping snowfall frames for Android's native ViewFlipper.
-   * Because vertical travel is an integer multiple (1x or 2x) of height across [frameCount]
-   * and 6-pointed crystals rotate by 60°/frameCount per step, frame N-1 -> frame 0 is 100% seamless!
-   */
-  fun renderSnowfallFrames(
-    widthPx: Int,
-    heightPx: Int,
-    cornerRadiusPx: Float,
-    density: SnowDensity,
-    frameCount: Int = 6,
-  ): List<Bitmap> {
-    val w = widthPx.coerceIn(64, 360)
-    val h = heightPx.coerceIn(48, 260)
-    val minDim = minOf(w, h).toFloat()
-    val r = cornerRadiusPx.coerceIn(0f, minDim / 2f)
-    val specs = generateFlakeSpecs(density)
-
-    val softPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.FILL
-      color = Color.WHITE
-    }
-    val crystalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-      color = Color.WHITE
-    }
-
-    return List(frameCount) { frameIdx ->
-      val t = frameIdx.toFloat() / frameCount.toFloat() // 0 .. (N-1)/N
-      val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-      val canvas = Canvas(bmp)
-
-      val clipPath = Path().apply {
-        addRoundRect(RectF(2f, 2f, w - 2f, h - 2f), r, r, Path.Direction.CW)
-      }
-      canvas.save()
-      canvas.clipPath(clipPath)
-
-      for (flake in specs) {
-        val normY = (flake.baseY + t * flake.speedCycles) % 1.0f
-        val sway = sin(2f * PI.toFloat() * t + flake.swayPhase) * flake.swayAmp
-        val normX = ((flake.baseX + sway) % 1.0f + 1.0f) % 1.0f
-
-        val cx = normX * w
-        val cy = normY * h
-        val rad = (flake.radiusRatio * minDim).coerceAtLeast(1.4f)
-
-        // Draw wrapped vertically near top/bottom edges so large flakes don't pop in abruptly
-        val yPositions = when {
-          cy < rad * 1.5f -> floatArrayOf(cy, cy + h)
-          cy > h - rad * 1.5f -> floatArrayOf(cy, cy - h)
-          else -> floatArrayOf(cy)
-        }
-
-        for (drawY in yPositions) {
-          if (flake.isCrystal) {
-            // 60° symmetry -> rotating by 60° * t loops seamlessly at t = 1.0!
-            val angleDeg = flake.initialAngleDeg + 60f * t
-            drawSnowCrystal(canvas, cx, drawY, rad, angleDeg, flake.alpha, crystalPaint)
-          } else {
-            // Soft layered glow flake
-            softPaint.alpha = (flake.alpha * 0.35f).toInt().coerceIn(15, 90)
-            canvas.drawCircle(cx, drawY, rad * 1.55f, softPaint)
-            softPaint.alpha = flake.alpha
-            canvas.drawCircle(cx, drawY, rad, softPaint)
-          }
-        }
-      }
-
-      canvas.restore()
-      bmp
-    }
-  }
-
-  private fun drawSnowCrystal(
-    canvas: Canvas,
-    cx: Float,
-    cy: Float,
-    radius: Float,
-    angleDeg: Float,
-    alpha: Int,
-    paint: Paint,
-  ) {
-    paint.alpha = alpha
-    paint.strokeWidth = (radius * 0.22f).coerceAtLeast(1.1f)
-
-    for (arm in 0 until 6) {
-      val radAngle = Math.toRadians((angleDeg + arm * 60f).toDouble())
-      val cosA = cos(radAngle).toFloat()
-      val sinA = sin(radAngle).toFloat()
-      val ex = cx + cosA * radius
-      val ey = cy + sinA * radius
-      canvas.drawLine(cx, cy, ex, ey, paint)
-
-      // Tiny V-branches at 62% of each arm
-      val bx = cx + cosA * (radius * 0.6f)
-      val by = cy + sinA * (radius * 0.6f)
-      val branchLen = radius * 0.34f
-      val leftAng = radAngle + Math.toRadians(45.0)
-      val rightAng = radAngle - Math.toRadians(45.0)
-      canvas.drawLine(
-        bx,
-        by,
-        bx + cos(leftAng).toFloat() * branchLen,
-        by + sin(leftAng).toFloat() * branchLen,
-        paint,
-      )
-      canvas.drawLine(
-        bx,
-        by,
-        bx + cos(rightAng).toFloat() * branchLen,
-        by + sin(rightAng).toFloat() * branchLen,
-        paint,
-      )
-    }
   }
 }

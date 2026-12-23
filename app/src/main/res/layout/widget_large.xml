@@ -22,7 +22,7 @@
         android:paddingStart="16dp"
         android:paddingTop="8dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -95,29 +95,12 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="vertical" />
-
-        <TextView
-            android:id="@+id/widget_next_line"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:singleLine="true"
-            android:text="Далее: 3. Русский язык • 10:25 – 11:10"
-            android:textColor="#94A3B8"
-            android:textSize="12.5sp" />
-
         <ImageView
             android:id="@+id/widget_divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="6dp"
+            android:layout_marginTop="7dp"
+            android:layout_marginBottom="4dp"
             android:contentDescription="@null"
             android:scaleType="fitXY"
             android:src="@drawable/widget_divider_shape" />
@@ -126,15 +109,15 @@
             android:id="@+id/widget_schedule_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="2dp"
             android:singleLine="true"
-            android:text="Сегодня"
+            android:text="Следующие уроки:"
             android:textColor="#94A3B8"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <LinearLayout
-            android:id="@+id/widget_schedule_container"
+            android:id="@+id/widget_upcoming_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />

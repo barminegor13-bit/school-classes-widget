@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -134,7 +133,6 @@ fun LiveWidgetPreviewCard(
     }
   }
 
-  // Simulated home-screen wallpaper backdrop
   Box(
     modifier = modifier
       .fillMaxWidth()
@@ -160,8 +158,8 @@ fun LiveWidgetPreviewCard(
     val useCustomCanvas = forceCustomCanvas || schoolData.customLayout.enabled
     val minHeightDp = when (sizePreset) {
       WidgetSizePreset.SMALL -> 92.dp
-      WidgetSizePreset.MEDIUM -> if (interactiveEdit) 150.dp else 124.dp
-      WidgetSizePreset.LARGE -> 235.dp
+      WidgetSizePreset.MEDIUM -> if (interactiveEdit) 170.dp else 135.dp
+      WidgetSizePreset.LARGE -> 230.dp
     }
 
     Box(
@@ -187,6 +185,7 @@ fun LiveWidgetPreviewCard(
           primaryText = primaryText,
           secondaryText = secondaryText,
           cardHeight = minHeightDp,
+          sizePreset = sizePreset,
           interactiveEdit = interactiveEdit,
           selectedElementId = selectedElementId,
           onSelectElement = onSelectElement,
@@ -248,6 +247,15 @@ fun LiveWidgetPreviewCard(
                 maxLines = 1,
               )
             }
+            Spacer(modifier = Modifier.height(4.dp))
+            val compactUpcoming = snapshot.formatUpcomingLines(style.showBreakInNextLine).take(2).joinToString("\n")
+            Text(
+              text = RichTextFormatter.toComposeAnnotatedString(compactUpcoming, style),
+              color = secondaryText.copy(alpha = 0.9f),
+              fontSize = (10.5f * scale).sp,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
           } else {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -272,68 +280,69 @@ fun LiveWidgetPreviewCard(
                 )
               }
             }
-          }
 
-          Spacer(modifier = Modifier.height(if (sizePreset == WidgetSizePreset.SMALL) 10.dp else 18.dp))
-
-          Text(
-            text = RichTextFormatter.toComposeAnnotatedString(snapshot.nextLineText, style),
-            color = secondaryText.copy(alpha = 0.88f),
-            fontSize = (if (sizePreset == WidgetSizePreset.SMALL) 11f * scale else 12.5f * scale).sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-
-          if (sizePreset == WidgetSizePreset.LARGE && snapshot.scheduleRows.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             HorizontalDivider(color = secondaryText.copy(alpha = 0.25f))
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-              text = RichTextFormatter.toComposeAnnotatedString(snapshot.scheduleListTitle, style, forceBaseBold = true),
-              color = secondaryText,
-              fontSize = (11f * scale).sp,
-            )
             Spacer(modifier = Modifier.height(4.dp))
 
-            snapshot.scheduleRows.take(7).forEach { row ->
-              val rowColor = when {
-                row.isCurrent -> accentColor
-                row.isPast -> secondaryText.copy(alpha = 0.55f)
-                else -> primaryText.copy(alpha = 0.92f)
+            if (sizePreset == WidgetSizePreset.LARGE && snapshot.upcomingLessons.isNotEmpty()) {
+              Text(
+                text = RichTextFormatter.toComposeAnnotatedString(
+                  "Следующие уроки (${snapshot.upcomingLessons.size}):",
+                  style,
+                  forceBaseBold = true,
+                ),
+                color = secondaryText,
+                fontSize = (10.5f * scale).sp,
+              )
+              Spacer(modifier = Modifier.height(2.dp))
+            }
+
+            val maxRows = if (sizePreset == WidgetSizePreset.LARGE) 7 else 3
+            if (snapshot.upcomingLessons.isNotEmpty()) {
+              snapshot.upcomingLessons.take(maxRows).forEachIndexed { idx, item ->
+                val prefix = if (idx == 0 && sizePreset == WidgetSizePreset.MEDIUM && snapshot.upcomingHeader.isNotBlank()) {
+                  "${snapshot.upcomingHeader} "
+                } else {
+                  ""
+                }
+                val breakTag = if (idx == 0 && style.showBreakInNextLine && (item.breakBeforeMinutes ?: 0) > 0) {
+                  " • пер.${item.breakBeforeMinutes}м"
+                } else {
+                  ""
+                }
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 1.5.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = RichTextFormatter.toComposeAnnotatedString(prefix + item.title, style),
+                    color = secondaryText.copy(alpha = 0.90f),
+                    fontSize = (12.2f * scale).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                  )
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(
+                    text = RichTextFormatter.toComposeAnnotatedString(item.timeRange + breakTag, style),
+                    color = secondaryText.copy(alpha = 0.80f),
+                    fontSize = (11.2f * scale).sp,
+                    maxLines = 1,
+                  )
+                }
               }
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = RichTextFormatter.toComposeAnnotatedString(
-                    (if (row.isCurrent) "▶ " else "") + row.title,
-                    style,
-                    forceBaseBold = row.isCurrent,
-                  ),
-                  color = rowColor,
-                  fontSize = (12.5f * scale).sp,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                val breakTag = row.breakAfterMinutes?.let { " • пер.${it}м" }.orEmpty()
-                Text(
-                  text = RichTextFormatter.toComposeAnnotatedString(
-                    row.timeRange + breakTag,
-                    style,
-                    forceBaseBold = row.isCurrent,
-                  ),
-                  color = if (row.isCurrent) accentColor else secondaryText.copy(alpha = 0.8f),
-                  fontSize = (11f * scale).sp,
-                  maxLines = 1,
-                )
-              }
+            } else {
+              Text(
+                text = RichTextFormatter.toComposeAnnotatedString(snapshot.nextLineText, style),
+                color = secondaryText.copy(alpha = 0.88f),
+                fontSize = (12.2f * scale).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
             }
           }
         }
@@ -351,6 +360,7 @@ private fun CustomCanvasPreviewContent(
   primaryText: Color,
   secondaryText: Color,
   cardHeight: Dp,
+  sizePreset: WidgetSizePreset,
   interactiveEdit: Boolean,
   selectedElementId: String?,
   onSelectElement: ((String) -> Unit)?,
@@ -361,6 +371,11 @@ private fun CustomCanvasPreviewContent(
   val todayName = remember { TimeUtils.dayFullName(LocalDate.now().dayOfWeek.value) }
   val lessonsCount = snapshot.scheduleRows.size
   val density = LocalDensity.current
+  val maxUpcoming = when (sizePreset) {
+    WidgetSizePreset.SMALL -> 2
+    WidgetSizePreset.MEDIUM -> 4
+    WidgetSizePreset.LARGE -> 7
+  }
 
   BoxWithConstraints(
     modifier = Modifier
@@ -386,7 +401,14 @@ private fun CustomCanvasPreviewContent(
         }
         "$prefix$timerVal"
       } else {
-        SchoolWidgetManager.resolveElementRawText(element, snapshot, todayName, lessonsCount)
+        SchoolWidgetManager.resolveElementRawText(
+          element = element,
+          snapshot = snapshot,
+          todayName = todayName,
+          lessonsCount = lessonsCount,
+          showBreakInfo = style.showBreakInNextLine,
+          maxUpcoming = maxUpcoming,
+        )
       }
       if (rawText.isBlank()) return@forEach
 
@@ -394,14 +416,15 @@ private fun CustomCanvasPreviewContent(
         Color(ColorUtils.parseHexOrDefault(element.customColorHex, 0xFFF8FAFC.toInt()))
       } else {
         when (element.kind) {
-          CanvasElementKind.NEXT_LESSON -> secondaryText.copy(alpha = 0.88f)
+          CanvasElementKind.NEXT_LESSON -> secondaryText.copy(alpha = 0.90f)
           CanvasElementKind.CUSTOM_TEXT -> primaryText
           else -> accentColor
         }
       }
 
-      val alignment = resolveComposeNineZoneAlignment(element.align, element.yPercent)
-      val (padL, padT, padR, padB) = computeComposeNineZonePadding(element, boxW, boxH)
+      val forceTopAnchor = element.kind == CanvasElementKind.NEXT_LESSON && element.yPercent < 80f
+      val alignment = resolveComposeNineZoneAlignment(element.align, element.yPercent, forceTopAnchor)
+      val (padL, padT, padR, padB) = computeComposeNineZonePadding(element, boxW, boxH, forceTopAnchor)
       val isSelected = interactiveEdit && selectedElementId == element.id
       val currentElementState by rememberUpdatedState(element)
 
@@ -462,7 +485,7 @@ private fun CustomCanvasPreviewContent(
             TextHorizontalAlign.CENTER -> TextAlign.Center
             TextHorizontalAlign.RIGHT -> TextAlign.End
           },
-          maxLines = 2,
+          maxLines = if (element.kind == CanvasElementKind.NEXT_LESSON) 8 else 2,
           overflow = TextOverflow.Ellipsis,
           modifier = dragModifier.then(highlightMod),
         )
@@ -471,9 +494,13 @@ private fun CustomCanvasPreviewContent(
   }
 }
 
-private fun resolveComposeNineZoneAlignment(align: TextHorizontalAlign, yPercent: Float): Alignment {
+private fun resolveComposeNineZoneAlignment(
+  align: TextHorizontalAlign,
+  yPercent: Float,
+  forceTopAnchor: Boolean = false,
+): Alignment {
   return when {
-    yPercent <= 35f -> when (align) {
+    forceTopAnchor || yPercent <= 35f -> when (align) {
       TextHorizontalAlign.LEFT -> Alignment.TopStart
       TextHorizontalAlign.CENTER -> Alignment.TopCenter
       TextHorizontalAlign.RIGHT -> Alignment.TopEnd
@@ -493,7 +520,12 @@ private fun resolveComposeNineZoneAlignment(align: TextHorizontalAlign, yPercent
 
 private data class QuadDp(val l: Dp, val t: Dp, val r: Dp, val b: Dp)
 
-private fun computeComposeNineZonePadding(el: CanvasElement, w: Dp, h: Dp): QuadDp {
+private fun computeComposeNineZonePadding(
+  el: CanvasElement,
+  w: Dp,
+  h: Dp,
+  forceTopAnchor: Boolean = false,
+): QuadDp {
   val safeEdge = w * 0.03f
   val (padL, padR) = when (el.align) {
     TextHorizontalAlign.LEFT -> (w * (el.xPercent.coerceIn(0f, 92f) / 100f)) to safeEdge
@@ -504,7 +536,7 @@ private fun computeComposeNineZonePadding(el: CanvasElement, w: Dp, h: Dp): Quad
     }
   }
   val (padT, padB) = when {
-    el.yPercent <= 35f -> (h * (el.yPercent.coerceAtLeast(0f) / 100f)) to 0.dp
+    forceTopAnchor || el.yPercent <= 35f -> (h * (el.yPercent.coerceIn(0f, 92f) / 100f)) to 0.dp
     el.yPercent >= 65f -> 0.dp to (h * ((100f - el.yPercent.coerceAtMost(100f)) / 100f))
     else -> {
       val dy = h * ((el.yPercent - 50f) / 100f)
@@ -525,7 +557,7 @@ private fun SnowfallComposeOverlay(
     initialValue = 0f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 4200, easing = LinearEasing),
+      animation = tween(durationMillis = 5600, easing = LinearEasing),
       repeatMode = RepeatMode.Restart,
     ),
     label = "snow_t",
@@ -541,28 +573,49 @@ private fun SnowfallComposeOverlay(
       val normX = ((flake.baseX + sway) % 1.0f + 1.0f) % 1.0f
       val cx = normX * w
       val cy = normY * h
-      val rad = (flake.radiusRatio * minDim).coerceAtLeast(2f)
-      val alphaF = (flake.alpha / 255f).coerceIn(0.1f, 0.95f)
+      val rad = (flake.radiusRatio * minDim).coerceAtLeast(2.2f)
+      val alphaF = (flake.alpha / 255f).coerceIn(0.15f, 0.92f)
 
       if (flake.isCrystal) {
         val angleDeg = flake.initialAngleDeg + 60f * progress
-        val strokeW = (rad * 0.22f).coerceAtLeast(1.2f)
+        val strokeW = (rad * 0.18f).coerceAtLeast(1.3f)
+        val crystalColor = Color.White.copy(alpha = alphaF)
         for (arm in 0 until 6) {
           val aRad = Math.toRadians((angleDeg + arm * 60f).toDouble())
           val cosA = cos(aRad).toFloat()
           val sinA = sin(aRad).toFloat()
           drawLine(
-            color = Color.White.copy(alpha = alphaF),
+            color = crystalColor,
             start = Offset(cx, cy),
             end = Offset(cx + cosA * rad, cy + sinA * rad),
             strokeWidth = strokeW,
             cap = StrokeCap.Round,
           )
+          // Delicate V-branches at 60% of arm length
+          val bx = cx + cosA * (rad * 0.6f)
+          val by = cy + sinA * (rad * 0.6f)
+          val brLen = rad * 0.33f
+          val lAng = aRad + Math.toRadians(45.0)
+          val rAng = aRad - Math.toRadians(45.0)
+          drawLine(
+            color = crystalColor,
+            start = Offset(bx, by),
+            end = Offset(bx + cos(lAng).toFloat() * brLen, by + sin(lAng).toFloat() * brLen),
+            strokeWidth = strokeW * 0.85f,
+            cap = StrokeCap.Round,
+          )
+          drawLine(
+            color = crystalColor,
+            start = Offset(bx, by),
+            end = Offset(bx + cos(rAng).toFloat() * brLen, by + sin(rAng).toFloat() * brLen),
+            strokeWidth = strokeW * 0.85f,
+            cap = StrokeCap.Round,
+          )
         }
       } else {
         drawCircle(
-          color = Color.White.copy(alpha = alphaF * 0.35f),
-          radius = rad * 1.55f,
+          color = Color.White.copy(alpha = alphaF * 0.30f),
+          radius = rad * 1.6f,
           center = Offset(cx, cy),
         )
         drawCircle(

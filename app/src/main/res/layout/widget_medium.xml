@@ -22,7 +22,7 @@
         android:paddingStart="16dp"
         android:paddingTop="8dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -95,20 +95,20 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <LinearLayout
+        <ImageView
+            android:id="@+id/widget_divider"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="vertical" />
+            android:layout_height="1dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="4dp"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_divider_shape" />
 
-        <TextView
-            android:id="@+id/widget_next_line"
+        <LinearLayout
+            android:id="@+id/widget_upcoming_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:singleLine="true"
-            android:text="Далее: 3. Русский язык (каб. 212) • 10:25 – 11:10 (пер. 15 мин)"
-            android:textColor="#94A3B8"
-            android:textSize="12.5sp" />
+            android:orientation="vertical" />
     </LinearLayout>
 </FrameLayout>

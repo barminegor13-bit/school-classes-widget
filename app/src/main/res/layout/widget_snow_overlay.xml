@@ -1,51 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_snow_flipper"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_snow_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:autoStart="true"
-    android:flipInterval="380"
+    android:background="@drawable/widget_snow_clip_round"
+    android:clipChildren="true"
+    android:clipToOutline="true"
     android:visibility="gone">
 
-    <ImageView
-        android:id="@+id/snow_frame_0"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
+    <ProgressBar
+        android:id="@+id/snow_layer_slow"
+        android:layout_width="400dp"
+        android:layout_height="400dp"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:indeterminateDrawable="@drawable/avd_snow_slow"
+        android:indeterminateOnly="true"
+        android:maxWidth="400dp"
+        android:maxHeight="400dp"
+        android:minWidth="400dp"
+        android:minHeight="400dp" />
 
-    <ImageView
-        android:id="@+id/snow_frame_1"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
+    <ProgressBar
+        android:id="@+id/snow_layer_medium"
+        android:layout_width="400dp"
+        android:layout_height="400dp"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:indeterminateDrawable="@drawable/avd_snow_medium"
+        android:indeterminateOnly="true"
+        android:maxWidth="400dp"
+        android:maxHeight="400dp"
+        android:minWidth="400dp"
+        android:minHeight="400dp"
+        android:visibility="gone" />
 
-    <ImageView
-        android:id="@+id/snow_frame_2"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
-
-    <ImageView
-        android:id="@+id/snow_frame_3"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
-
-    <ImageView
-        android:id="@+id/snow_frame_4"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
-
-    <ImageView
-        android:id="@+id/snow_frame_5"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
-</ViewFlipper>
+    <ProgressBar
+        android:id="@+id/snow_layer_fast"
+        android:layout_width="400dp"
+        android:layout_height="400dp"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:indeterminateDrawable="@drawable/avd_snow_fast"
+        android:indeterminateOnly="true"
+        android:maxWidth="400dp"
+        android:maxHeight="400dp"
+        android:minWidth="400dp"
+        android:minHeight="400dp"
+        android:visibility="gone" />
+</FrameLayout>

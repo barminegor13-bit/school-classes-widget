@@ -260,6 +260,9 @@ class ScheduleRepository(context: Context) {
           val kind = CanvasElementKind.entries.firstOrNull { it.name == kindName } ?: CanvasElementKind.CUSTOM_TEXT
           val alignName = obj.optString("align", TextHorizontalAlign.LEFT.name)
           val align = TextHorizontalAlign.entries.firstOrNull { it.name == alignName } ?: TextHorizontalAlign.LEFT
+          val rawY = obj.optDouble("yPercent", 10.0).toFloat().coerceIn(0f, 100f)
+          // Migrate legacy v2.0 bottom-pinned single next-lesson (y=88%) so multi-line upcoming list fits cleanly
+          val migratedY = if (kind == CanvasElementKind.NEXT_LESSON && rawY >= 85f) 54f else rawY
           parsedElements.add(
             CanvasElement(
               id = obj.optString("id", "el_$i"),
@@ -267,7 +270,7 @@ class ScheduleRepository(context: Context) {
               visible = obj.optBoolean("visible", true),
               customText = obj.optString("customText", ""),
               xPercent = obj.optDouble("xPercent", 5.0).toFloat().coerceIn(0f, 100f),
-              yPercent = obj.optDouble("yPercent", 10.0).toFloat().coerceIn(0f, 100f),
+              yPercent = migratedY,
               align = align,
               fontSizeSp = obj.optDouble("fontSizeSp", 14.0).toFloat().coerceIn(8f, 36f),
               customColorHex = obj.optString("customColorHex", ""),

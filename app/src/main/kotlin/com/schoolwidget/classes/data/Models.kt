@@ -70,7 +70,7 @@ enum class CanvasElementKind(val title: String, val isBuiltIn: Boolean) {
   TIMER("Таймер до звонка", true),
   CURRENT_TITLE("Текущий урок", true),
   CURRENT_TIME("Время текущего урока", true),
-  NEXT_LESSON("Следующий урок", true),
+  NEXT_LESSON("Следующие уроки", true),
   CUSTOM_TEXT("Своя надпись", false),
 }
 
@@ -141,7 +141,7 @@ data class CustomLayoutConfig(
         kind = CanvasElementKind.NEXT_LESSON,
         visible = true,
         xPercent = 5f,
-        yPercent = 88f,
+        yPercent = 54f,
         align = TextHorizontalAlign.LEFT,
         fontSizeSp = 12.5f,
       ),
